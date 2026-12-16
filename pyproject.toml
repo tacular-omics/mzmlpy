@@ -117,8 +117,9 @@ markers = [
 target-version = "py312"
 line-length = 120
 
-[tool.ty.src]
-exclude = ["src/mzmlpy/decoder.py", "src/mzmlpy/file_classes/indexedGzip.py", "src/mzmlpy/util.py"]
+[tool.ty.environment]
+# rapidgzip ships no type information; typings/rapidgzip.pyi declares the part mzmlpy uses.
+extra-paths = ["typings"]
 
 [tool.ruff.lint]
 select = [

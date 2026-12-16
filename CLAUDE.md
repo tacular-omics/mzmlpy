@@ -66,11 +66,11 @@ src/mzmlpy/
 ├── filtering.py            # SpectrumFilter: metadata-only predicates (never decodes arrays)
 ├── validation.py           # validate(), ValidationIssue, ValidationReport (streaming structural checks)
 ├── embedded_indexed_gzip.py# read/write pyMZML-compatible self-indexed gzip (write_indexed_gzip, index_gzip alias)
-├── decoder.py              # MSDecoder: zlib / zstd / MS-Numpress decoding (excluded from ty)
+├── decoder.py              # MSDecoder: zlib / zstd / MS-Numpress decoding
 ├── errors.py               # MzmlError hierarchy raised across the package
 ├── constants.py            # all CV accessions as StrEnums + ION_MOBILITIES
 ├── content.py              # CVElement, _MzMLContentBuilder (header parsing)
-├── util.py                 # gzip helpers, atomic cache writes, cache signatures (excluded from ty)
+├── util.py                 # gzip helpers, atomic cache writes, cache signatures
 ├── _xml.py                 # streaming record / fragment / header helpers shared by backends
 ├── regex_patterns.py       # byte regexes for encoding and index sniffing
 ├── _progress.py            # internal cooperative checkpoints (used by validation and MCP jobs)
@@ -84,7 +84,7 @@ src/mzmlpy/
 ├── file_classes/
 │   ├── interface.py        # MzmlInterface protocol every backend implements
 │   ├── standardMzml.py     # AbstractRandomAccessMzml, StandardMzml (plain file), BytesMzml (in memory)
-│   ├── indexedGzip.py      # IndexedGzip: rapidgzip seekable access (excluded from ty)
+│   ├── indexedGzip.py      # IndexedGzip: rapidgzip seekable access
 │   ├── embeddedIndexedGzip.py # EmbeddedIndexedGzip: self-indexed gzip written by write_indexed_gzip
 │   ├── standardGzip.py     # StandardGzip: sequential streaming of .gz
 │   └── xml_tuple.py        # typed spectrum / chromatogram element container
