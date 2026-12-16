@@ -24,7 +24,7 @@ in spxtacular, never here.
 just install        # uv sync --locked
 just lint           # ruff check src tests
 just format         # ruff isort fix + ruff format (src, tests)
-just ty             # ty check src (excludes decoder.py, file_classes/indexedGzip.py, util.py via [tool.ty.src] in pyproject)
+just ty             # ty check src (every module; typings/rapidgzip.pyi stubs rapidgzip via [tool.ty.environment] extra-paths)
 just test [ARGS]    # pytest tests, extra args passed through (e.g. just test -q -k gzip); skips slow tests
 just test-all       # also slow tests (RUN_SLOW=1) and HYPOTHESIS_PROFILE=thorough
 just test-cov       # pytest with branch coverage (term + html + xml) and junit.xml in one run
@@ -66,11 +66,11 @@ src/mzmlpy/
 ├── filtering.py            # SpectrumFilter: metadata-only predicates (never decodes arrays)
 ├── validation.py           # validate(), ValidationIssue, ValidationReport (streaming structural checks)
 ├── embedded_indexed_gzip.py# read/write pyMZML-compatible self-indexed gzip (write_indexed_gzip, index_gzip alias)
-├── decoder.py              # MSDecoder: zlib / zstd / MS-Numpress decoding (excluded from ty)
+├── decoder.py              # MSDecoder: zlib / zstd / MS-Numpress decoding
 ├── errors.py               # MzmlError hierarchy raised across the package
 ├── constants.py            # all CV accessions as StrEnums + ION_MOBILITIES
 ├── content.py              # CVElement, _MzMLContentBuilder (header parsing)
-├── util.py                 # gzip helpers, atomic cache writes, cache signatures (excluded from ty)
+├── util.py                 # gzip helpers, atomic cache writes, cache signatures
 ├── _xml.py                 # streaming record / fragment / header helpers shared by backends
 ├── regex_patterns.py       # byte regexes for encoding and index sniffing
 ├── _progress.py            # internal cooperative checkpoints (used by validation and MCP jobs)
@@ -84,7 +84,7 @@ src/mzmlpy/
 ├── file_classes/
 │   ├── interface.py        # MzmlInterface protocol every backend implements
 │   ├── standardMzml.py     # AbstractRandomAccessMzml, StandardMzml (plain file), BytesMzml (in memory)
-│   ├── indexedGzip.py      # IndexedGzip: rapidgzip seekable access (excluded from ty)
+│   ├── indexedGzip.py      # IndexedGzip: rapidgzip seekable access
 │   ├── embeddedIndexedGzip.py # EmbeddedIndexedGzip: self-indexed gzip written by write_indexed_gzip
 │   ├── standardGzip.py     # StandardGzip: sequential streaming of .gz
 │   └── xml_tuple.py        # typed spectrum / chromatogram element container
@@ -212,8 +212,12 @@ Full signatures and examples: `llms-full.txt`.
 - **Cache currency uses source signatures** (`util.source_signature`: realpath, size, mtime_ns,
   ctime_ns) and atomic writes. Do not go back to plain mtime checks: a truncated cache with a fresh
   mtime was trusted forever before this.
-- **`ty` excludes three files** (`decoder.py`, `file_classes/indexedGzip.py`, `util.py`) in
-  `[tool.ty.src]`; the workspace's newer `ty` may still report diagnostics the package CI does not.
+- **`ty` checks every module under `src`**: rapidgzip ships no type information, so
+  `typings/rapidgzip.pyi` declares the part mzmlpy uses (`[tool.ty.environment]` `extra-paths`), and
+  the only ignore in the three formerly excluded files (`decoder.py`, `file_classes/indexedGzip.py`,
+  `util.py`) is on the `readinto` override in `indexedGzip.py`
+  (`# ty: ignore[incompatible-method-override]`). Extend the stub rather than excluding a file or
+  adding ignores; the workspace's newer `ty` may still report diagnostics the package CI does not.
 
 ## Releasing
 

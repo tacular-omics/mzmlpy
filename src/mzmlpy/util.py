@@ -5,8 +5,8 @@ import json
 import os
 import tempfile
 import xml.etree.ElementTree as ElementTree
-from collections.abc import Iterator
-from typing import BinaryIO, TextIO
+from collections.abc import Generator
+from typing import BinaryIO, TextIO, cast
 
 try:
     from rapidgzip import RapidgzipFile
@@ -73,10 +73,10 @@ def gzip_open_binary(path: str) -> BinaryIO:
     from .embedded_indexed_gzip import is_embedded_indexed_gzip
 
     if is_embedded_indexed_gzip(path):
-        return gzip.open(path, "rb")
+        return cast(BinaryIO, gzip.open(path, "rb"))
     if _HAS_RAPIDGZIP:
-        return RapidgzipFile(path, parallelization=rapidgzip_threads())  # type: ignore[return-value]
-    return gzip.open(path, "rb")
+        return cast(BinaryIO, RapidgzipFile(path, parallelization=rapidgzip_threads()))
+    return cast(BinaryIO, gzip.open(path, "rb"))
 
 
 def gzip_open_text(path: str, encoding: str = "utf-8") -> TextIO:
@@ -87,7 +87,7 @@ def gzip_open_text(path: str, encoding: str = "utf-8") -> TextIO:
         return gzip.open(path, "rt", encoding=encoding)
     if _HAS_RAPIDGZIP:
         return io.TextIOWrapper(
-            RapidgzipFile(path, parallelization=rapidgzip_threads()),
+            cast(BinaryIO, RapidgzipFile(path, parallelization=rapidgzip_threads())),
             encoding=encoding,
         )
     return gzip.open(path, "rt", encoding=encoding)
@@ -114,7 +114,7 @@ def _current_umask() -> int:
 
 
 @contextlib.contextmanager
-def atomic_write_path(final_path: str) -> Iterator[str]:
+def atomic_write_path(final_path: str) -> Generator[str]:
     """Yield a temporary path in the same directory, then atomically move it into place.
 
     Writing a cache file directly is not crash-safe: if the process is interrupted mid-write,

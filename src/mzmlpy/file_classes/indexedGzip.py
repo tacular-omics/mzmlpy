@@ -7,12 +7,16 @@ from collections import OrderedDict
 from io import TextIOWrapper
 from pathlib import Path
 from re import Pattern
-from typing import BinaryIO, TextIO
+from typing import TYPE_CHECKING, BinaryIO, TextIO, cast
 
-try:
+if TYPE_CHECKING:
+    # Type checkers see the class (typings/rapidgzip.pyi); at runtime it is None without the extra.
     from rapidgzip import RapidgzipFile
-except ImportError:
-    RapidgzipFile = None  # type: ignore[assignment, misc]
+else:
+    try:
+        from rapidgzip import RapidgzipFile
+    except ImportError:
+        RapidgzipFile = None
 
 from ..errors import MzmlOffsetIndexError
 from ..util import (
@@ -43,13 +47,14 @@ class _NonClosingBinaryWrapper(io.RawIOBase):
     each expect to close their own handle.
     """
 
-    def __init__(self, fh: BinaryIO) -> None:
+    def __init__(self, fh: io.RawIOBase) -> None:
         self._fh = fh
 
     def read(self, size: int = -1) -> bytes:
         return self._fh.read(size)
 
-    def readinto(self, b: bytearray) -> int:  # type: ignore[override]
+    # Narrower than RawIOBase.readinto (any writable buffer): only bytearray slicing is used here.
+    def readinto(self, b: bytearray) -> int:  # ty: ignore[incompatible-method-override]
         data = self._fh.read(len(b))
         n = len(data)
         b[:n] = data
@@ -242,11 +247,11 @@ class IndexedGzip(AbstractRandomAccessMzml):
 
     def get_binary_file_handler(self) -> BinaryIO:
         """Return a seekable binary view over the persistent decompressed handle."""
-        return _NonClosingBinaryWrapper(self._binary_fh)  # type: ignore[return-value]
+        return cast(BinaryIO, _NonClosingBinaryWrapper(self._binary_fh))
 
     def get_file_handler(self, encoding: str) -> TextIO:
         """Return a seekable text file handler over the decompressed gzip content."""
-        return TextIOWrapper(self._open_indexed(), encoding=encoding)
+        return TextIOWrapper(cast(BinaryIO, self._open_indexed()), encoding=encoding)
 
     def close(self) -> None:
         """Close file handlers."""
