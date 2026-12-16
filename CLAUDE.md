@@ -24,7 +24,7 @@ in spxtacular, never here.
 just install        # uv sync --locked
 just lint           # ruff check src tests
 just format         # ruff isort fix + ruff format (src, tests)
-just ty             # ty check src (excludes decoder.py, file_classes/indexedGzip.py, util.py via [tool.ty.src] in pyproject)
+just ty             # ty check src (every module; typings/rapidgzip.pyi stubs rapidgzip via [tool.ty.environment] extra-paths)
 just test [ARGS]    # pytest tests, extra args passed through (e.g. just test -q -k gzip); skips slow tests
 just test-all       # also slow tests (RUN_SLOW=1) and HYPOTHESIS_PROFILE=thorough
 just test-cov       # pytest with branch coverage (term + html + xml) and junit.xml in one run
@@ -212,8 +212,12 @@ Full signatures and examples: `llms-full.txt`.
 - **Cache currency uses source signatures** (`util.source_signature`: realpath, size, mtime_ns,
   ctime_ns) and atomic writes. Do not go back to plain mtime checks: a truncated cache with a fresh
   mtime was trusted forever before this.
-- **`ty` excludes three files** (`decoder.py`, `file_classes/indexedGzip.py`, `util.py`) in
-  `[tool.ty.src]`; the workspace's newer `ty` may still report diagnostics the package CI does not.
+- **`ty` checks every module under `src`**: rapidgzip ships no type information, so
+  `typings/rapidgzip.pyi` declares the part mzmlpy uses (`[tool.ty.environment]` `extra-paths`), and
+  the only ignore in the three formerly excluded files (`decoder.py`, `file_classes/indexedGzip.py`,
+  `util.py`) is on the `readinto` override in `indexedGzip.py`
+  (`# ty: ignore[incompatible-method-override]`). Extend the stub rather than excluding a file or
+  adding ignores; the workspace's newer `ty` may still report diagnostics the package CI does not.
 
 ## Releasing
 
