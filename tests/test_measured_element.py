@@ -98,11 +98,17 @@ def test_measured_element_does_not_hide_the_array_type(cv_params: str, tmp_path:
         np.testing.assert_array_equal(array.data, [35.5, 36.0])
 
 
-def test_measured_element_alone_is_still_reported(tmp_path: Path) -> None:
-    """With no real array type there is nothing better to report, so the old answer stands."""
+def test_measured_element_alone_is_not_an_array_type(tmp_path: Path) -> None:
+    """The CV excerpt says MS:1002716 is not an array type, so an array carrying only it has none.
+
+    The expected ``None`` follows from the excerpt (``_is_array_type`` is false for MS:1002716) and
+    matches the array with no type term at all, below. The annotation itself stays readable.
+    """
+    assert not _is_array_type("MS:1002716")
     with Mzml(str(_write(tmp_path, MEASURED))) as reader:
         array = reader.chromatograms[0].binary_arrays[1]
-        assert array.binary_array_type == BinaryDataArrayAccession.MEASURED_ELEMENT
+        assert array.binary_array_type is None
+        assert [p.value for p in array.cv_params if p.accession == "MS:1002716"] == ["source"]
 
 
 def test_array_without_an_array_type_term_has_none(tmp_path: Path) -> None:

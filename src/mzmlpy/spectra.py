@@ -117,8 +117,7 @@ _DATA_TYPE_BY_ACCESSION: dict[str, BinaryDataTypeAccession] = {term.value: term 
 _ARRAY_TYPE_BY_ACCESSION: dict[str, BinaryDataArrayAccession] = {term.value: term for term in BinaryDataArrayAccession}
 # Members of BinaryDataArrayAccession that annotate an array but are not a kind of array: in the
 # PSI-MS CV, MS:1002716 "measured element" is ``part_of`` MS:1000513 "binary data array", not
-# ``is_a`` it, and carries a string value such as "source". binary_array_type reports one of these
-# only when the array carries no real array-type term.
+# ``is_a`` it, and carries a string value such as "source". binary_array_type never reports one.
 _NOT_ARRAY_TYPES: frozenset[BinaryDataArrayAccession] = frozenset({BinaryDataArrayAccession.MEASURED_ELEMENT})
 
 
@@ -202,15 +201,14 @@ class BinaryDataArray(_ParamGroup):
         """Return the semantic array type accession (e.g. m/z, intensity, ion mobility), or None if absent.
 
         A term that annotates the array without being an array type, such as ``MS:1002716``
-        (measured element), is skipped when the array also carries a real array type, so an
-        array with ``MS:1000822`` and ``MS:1002716`` is a temperature array. Its value stays
-        readable from ``cv_params``.
+        (measured element), is never reported: an array with ``MS:1000822`` and ``MS:1002716`` is a
+        temperature array, and an array whose only type-like term is ``MS:1002716`` has no array
+        type and gives None, as an array with no type term does. Its value stays readable from
+        ``cv_params``.
         """
         found = {term for param in self.cv_params if (term := _ARRAY_TYPE_BY_ACCESSION.get(param.accession))}
-        if not found:
-            return None
-        preferred = found - _NOT_ARRAY_TYPES or found
-        return next(term for term in BinaryDataArrayAccession if term in preferred)
+        found -= _NOT_ARRAY_TYPES
+        return next((term for term in BinaryDataArrayAccession if term in found), None)
 
     def _decode(self) -> np.ndarray:
 
