@@ -8,6 +8,23 @@ All notable changes to this project are documented here. The format is based on
 
 ### Fixed
 
+- `ION_MOBILITIES` was missing `MS:1003154` deconvoluted ion mobility array. The PSI-MS CV gives
+  `MS:1002893 ion mobility array` nine children, and the set carried the parent and eight of the nine.
+  On a spectrum whose ion mobility array carries that term, `Spectrum.has_im` was `False`,
+  `Spectrum.im_types` was empty and `Spectrum.ion_mobility_array` returned `None`, with no warning, even
+  though `BinaryDataArray.binary_array_type` named the term and both of its neighbours in the CV
+  (`MS:1003153` before it and `MS:1003155` after it) were supported.
+- Who sees a difference: anyone reading a file written with `MS:1003154`. `has_im` becomes `True`,
+  `im_types` gains the accession, and `ion_mobility_array` returns the array (or warns that it is not
+  per point) instead of `None`. Code that relied on that `None`, or on `has_im` being `False` for such a
+  file, changes answer. No file in `tests/data` carries the term, and nothing else in mzmlpy inspects it
+  except through `ION_MOBILITIES`. The set is now compared against a committed excerpt of `psi-ms.obo`.
+- `BinaryDataArray.binary_array_type` could return `MS:1002716` measured element, which is not an array
+  type: in the PSI-MS CV it is `part_of` `MS:1000513` binary data array, not `is_a`, and carries a string
+  value such as `source`. Because `MEASURED_ELEMENT` is declared before `TEMPERATURE`, an array carrying
+  `MS:1000822` temperature array and `MS:1002716` reported `MS:1002716`. It now reports `MS:1000822`, and the
+  measured-element value stays readable from the array's `cv_params`. An array whose only type-like term is
+  `MS:1002716` still reports it. `BinaryDataArrayAccession.MEASURED_ELEMENT` is kept (#86).
 - `Spectrum.ion_mobility_array` warned on every spectrum carrying two or more ion mobility arrays, even
   when only one of them holds one value per point, where the length makes the choice and nothing is
   ambiguous. It now warns only for the case it was written for, and that 0.11.0 documented it as having:
