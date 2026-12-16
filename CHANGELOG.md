@@ -25,6 +25,10 @@ All notable changes to this project are documented here. The format is based on
   `MS:1000822` temperature array and `MS:1002716` reported `MS:1002716`. It now reports `MS:1000822`, and the
   measured-element value stays readable from the array's `cv_params`. An array whose only type-like term is
   `MS:1002716` still reports it. `BinaryDataArrayAccession.MEASURED_ELEMENT` is kept (#86).
+- `Spectrum.ion_mobility_array` warned on every spectrum carrying two or more ion mobility arrays, even
+  when only one of them holds one value per point, where the length makes the choice and nothing is
+  ambiguous. It now warns only for the case it was written for, and that 0.11.0 documented it as having:
+  two or more arrays with one value per point.
 
 ## [0.11.0] (2026-11-16)
 
