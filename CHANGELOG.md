@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- Indexed readers use spectrum heads to skip definite non-matches in `spectra.filter(ms_level=...)`.
+  Ambiguous levels and relevant parameter group references still trigger a full parse.
+
 ### Fixed
 
 - `ION_MOBILITIES` was missing `MS:1003154` deconvoluted ion mobility array. The PSI-MS CV gives

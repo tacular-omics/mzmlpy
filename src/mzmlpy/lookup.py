@@ -19,6 +19,11 @@ _CV_PARAM = re.compile(rb"<(?:[A-Za-z_][\w.-]*:)?cvParam\s[^>]*>")
 _SCAN_NAME_END = frozenset((b" ", b"\t", b"\r", b"\n", b">", b"/"))
 _ATTRIBUTE = re.compile(rb'([\w:.-]+)\s*=\s*"([^"]*)"')
 _RT_TERMS = (SpectrumMSAccession.SCAN_START_TIME.encode(), b"scan start time")
+_MS_TERMS = (SpectrumMSAccession.MS_LEVEL.encode(), b"ms level")
+# Only accept a direct child following zero or more empty parameter elements.
+_SPECTRUM_PREFIX = re.compile(
+    rb"<spectrum\s[^<>]*>\s*(?:<(?:cvParam|userParam|referenceableParamGroupRef)\s[^<>]*/>\s*)*"
+)
 _PARAM_GROUP_REF = b"referenceableParamGroupRef"
 _PARAM_GROUP_REF_TAG = re.compile(rb'<(?:[A-Za-z_][\w.-]*:)?referenceableParamGroupRef\s+ref="([^"&<>\']*)"\s*/?>')
 _RT_FACTORS = {unit.value.encode(): _SECONDS_PER_UNIT[unit] for unit in TimeUnitAccession}
@@ -32,6 +37,16 @@ def _param_groups_leave_rt_alone(head: bytes, templates: Mapping[str, list[tuple
     every occurrence of the element name must be such a tag. A group is unsafe if it is unknown
     or any of its terms mentions the scan start time (accession or name) or a time unit.
     """
+    return _param_groups_leave_terms_alone(head, templates, _RT_TERMS, check_units=True)
+
+
+def _param_groups_leave_terms_alone(
+    head: bytes,
+    templates: Mapping[str, list[tuple[str, dict[str, str]]]] | None,
+    terms: tuple[bytes, ...],
+    *,
+    check_units: bool = False,
+) -> bool:
     if templates is None:
         return False
     ids = _PARAM_GROUP_REF_TAG.findall(head)
@@ -43,11 +58,42 @@ def _param_groups_leave_rt_alone(head: bytes, templates: Mapping[str, list[tuple
             return False
         for _, attributes in group:
             text = " ".join(attributes.values()).encode()
-            if any(term.lower() in text.lower() for term in _RT_TERMS) or any(
-                unit in text.upper() for unit in _RT_FACTORS
-            ):
+            if any(term.lower() in text.lower() for term in terms):
+                return False
+            if check_units and any(unit in text.upper() for unit in _RT_FACTORS):
                 return False
     return True
+
+
+def _head_ms_level(head: bytes, templates: Mapping[str, list[tuple[str, dict[str, str]]]] | None = None) -> int | None:
+    """Read one unambiguous spectrum-level MS level, deferring unusual XML to the full parser.
+
+    The mzML schema puts a spectrum's own cvParams before its binary arrays, so in a
+    schema-valid record the head holds every spectrum-level cvParam; a second MS level
+    hiding past the head would already be invalid XML for this format, the same
+    assumption the retention-time head scan makes for scan times.
+    """
+    if _PARAM_GROUP_REF in head and not _param_groups_leave_terms_alone(head, templates, _MS_TERMS):
+        return None
+    accession = _MS_TERMS[0]
+    if head.count(accession) != 1 or b"&" in head or b"xmlns" in head or b"'" in head:
+        return None
+    position = head.index(accession)
+    start = head.rfind(b"<", 0, position)
+    end = head.find(b">", position)
+    if start < 0 or end < 0 or not _SPECTRUM_PREFIX.fullmatch(head, 0, start):
+        return None
+    tag = head[start : end + 1]
+    if not tag.startswith(b"<cvParam") or not _CV_PARAM.fullmatch(tag):
+        return None
+    pairs = _ATTRIBUTE.findall(tag)
+    attributes = dict(pairs)
+    if len(attributes) != len(pairs) or attributes.get(b"accession") != accession:
+        return None
+    try:
+        return int(attributes[b"value"])
+    except (KeyError, ValueError):
+        return None
 
 
 def _head_scan_rts(
@@ -349,7 +395,8 @@ class SpectrumLookup(BaseLookup[Spectrum]):
         ``memory``; ``stream`` and ``embedded`` scan every spectrum), the first retention-time
         query reads the scan times of every spectrum once, from the metadata before each
         record's binary arrays, and caches them. It and later queries then read in full only the
-        spectra inside the window. Record order does not matter.
+        spectra inside the window. Record order does not matter. Without a time window,
+        an MS level filter skips spectra whose metadata rules out the requested level.
 
         Raises:
             MzmlError: A criterion is invalid, or both a point and its range were given.
@@ -376,13 +423,38 @@ class SpectrumLookup(BaseLookup[Spectrum]):
             drift_time_range=drift_time_range,
             faims_voltage_range=faims_voltage_range,
         )
-        # Only a retention-time query on a reader that can read spectrum heads needs the count;
-        # on a stream reader counting would read the whole file before the first result.
-        if predicate.rt_range is not None and self._file_object.can_read_spectrum_heads():
+        # Counting on a stream reader would read the whole file before the first result.
+        if (predicate.rt_range is not None or ms_level is not None) and self._file_object.can_read_spectrum_heads():
             count = self.count
             if count is not None:
-                return self._filter_rt_window(predicate, predicate.rt_range, count)
+                if predicate.rt_range is not None:
+                    return self._filter_rt_window(predicate, predicate.rt_range, count)
+                return self._filter_ms_level(predicate, count)
         return (spectrum for spectrum in self if predicate.matches(spectrum))
+
+    def _filter_ms_level(self, predicate: SpectrumFilter, count: int) -> Iterator[Spectrum]:
+        """Exclude only definite non-matches, then check every criterion on the full spectrum."""
+        heads = self._file_object.iter_spectrum_heads()
+        # Compact index storage, like _RtTable: heads must be drained before
+        # get_by_index can seek the shared file handle.
+        candidates: array = array("q")
+        seen = 0
+        templates = None
+        if heads is not None:
+            for index, head in enumerate(heads):
+                seen += 1
+                if head is not None and templates is None and _PARAM_GROUP_REF in head:
+                    templates = self._file_object._param_group_templates
+                level = _head_ms_level(head, templates) if head is not None else None
+                if level is None or level == predicate.ms_level:
+                    candidates.append(index)
+        if heads is None or seen != count:
+            yield from (spectrum for spectrum in self if predicate.matches(spectrum))
+            return
+        for index in candidates:
+            spectrum = self.get_by_index(index)
+            if predicate.matches(spectrum):
+                yield spectrum
 
     def _filter_rt_window(
         self, predicate: SpectrumFilter, bounds: tuple[float | None, float | None], count: int
