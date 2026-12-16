@@ -24,7 +24,9 @@ All notable changes to this project are documented here. The format is based on
   value such as `source`. Because `MEASURED_ELEMENT` is declared before `TEMPERATURE`, an array carrying
   `MS:1000822` temperature array and `MS:1002716` reported `MS:1002716`. It now reports `MS:1000822`, and the
   measured-element value stays readable from the array's `cv_params`. An array whose only type-like term is
-  `MS:1002716` still reports it. `BinaryDataArrayAccession.MEASURED_ELEMENT` is kept (#86).
+  `MS:1002716` has no array type and gives `None`, as an array with no type term does; before this release
+  it reported `MS:1002716`, so code that matched that value now gets `None`.
+  `BinaryDataArrayAccession.MEASURED_ELEMENT` is kept (#86).
 
 ## [0.11.0] (2026-11-16)
 
