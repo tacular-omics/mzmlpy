@@ -762,3 +762,110 @@ def test_rt_window_on_fixtures_equals_the_plain_scan(name: str) -> None:
         assert [s.id for s in reader.spectra.filter(rt_range=(0.0, 1e12))] == [
             i for i, rts in every if any(t is not None for t in rts)
         ]
+
+
+@pytest.mark.parametrize("path", sorted(Path(__file__).with_name("data").glob("*.mzML*")), ids=lambda p: p.name)
+@pytest.mark.parametrize("level", [1, 2])
+def test_ms_level_filter_matches_full_scan(path: Path, level: int) -> None:
+    with Mzml(path) as reader:
+        expected = [s.id for s in reader.spectra if s.ms_level == level]
+        assert [s.id for s in reader.spectra.filter(ms_level=level)] == expected
+
+
+def test_ms_level_materialises_only_matches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mzmlpy.lookup import SpectrumLookup
+
+    spectra = [
+        spectrum_xml(0, None, ms_level=2, extra='<referenceableParamGroupRef ref="g"/>'),
+        spectrum_xml(1, None, extra=PLAIN_TERMS),
+        spectrum_xml(2, None),
+    ]
+    path = write_indexed(tmp_path / "levels.mzML", spectra, before_run=_groups(g=PLAIN_TERMS))
+    calls: list[int] = []
+    original = SpectrumLookup.get_by_index
+
+    def counted(self: SpectrumLookup, index: int) -> Spectrum:
+        calls.append(index)
+        return original(self, index)
+
+    monkeypatch.setattr(SpectrumLookup, "get_by_index", counted)
+    with Mzml(path) as reader:
+        assert [s.id for s in reader.spectra.filter(ms_level=1)] == ["scan=1", "scan=2"]
+        assert calls == [1, 2]
+        assert [s.id for s in reader.spectra.filter(ms_level=1, polarity="positive")] == ["scan=1"]
+
+
+def test_ms_level_from_param_group(tmp_path: Path) -> None:
+    term = '<cvParam cvRef="MS" accession="MS:1000511" name="ms level" value="2"/>'
+    ref = '<referenceableParamGroupRef ref="level"/>'
+    spectra = [spectrum_xml(i, None, ms_level=2).replace(term, ref) for i in range(2)]
+    path = write_indexed(tmp_path / "groups.mzML", spectra, before_run=_groups(level=term))
+    with Mzml(path) as reader:
+        assert [s.id for s in reader.spectra.filter(ms_level=2)] == ["scan=0", "scan=1"]
+
+
+def test_ms_level_head_defers_for_relevant_groups() -> None:
+    from mzmlpy.lookup import _head_ms_level
+
+    head = (
+        b'<spectrum id="s"><referenceableParamGroupRef ref="g"/>'
+        b'<cvParam accession="MS:1000511" name="ms level" value="1"/>'
+    )
+    assert _head_ms_level(head) is None
+    assert _head_ms_level(head, {}) is None
+    assert _head_ms_level(head, {"g": [("cvParam", {"accession": "MS:1000511", "value": "2"})]}) is None
+    assert _head_ms_level(head, {"g": [("cvParam", {"name": "ms level"})]}) is None
+    assert _head_ms_level(head, {"g": [("cvParam", {"name": "positive scan"})]}) == 1
+    # Even a known group cannot be trusted if its reference has extra attributes.
+    malformed = head.replace(b'ref="g"', b'ref="g" extra="1"')
+    assert _head_ms_level(malformed, {"g": []}) is None
+
+
+_LEVEL_PARAM = b'<cvParam accession="MS:1000511" value="2"/>'
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b'<cvParam accession="MS:1000130"/>',
+        _LEVEL_PARAM * 2,
+        b'<userParam name="a&amp;b"/>' + _LEVEL_PARAM,
+        b'<userParam xmlns="urn:other"/>' + _LEVEL_PARAM,
+        b"<userParam name='x'/>" + _LEVEL_PARAM,
+        b"<scan>" + _LEVEL_PARAM + b"</scan>",
+        b"<scanList/>" + _LEVEL_PARAM,
+        b'<userParam accession="MS:1000511" value="2"/>',
+        b'<cvParamExtra accession="MS:1000511" value="2"/>',
+        b'<cvParam accession="MS:1000511" value="1" value="2"/>',
+        b'<cvParam accession="MS:1000130" name="MS:1000511" value="2"/>',
+        b'<cvParam accession="MS:1000511"/>',
+        b'<cvParam accession="MS:1000511" value="2.5"/>',
+        _LEVEL_PARAM[:-1],
+    ],
+)
+def test_ms_level_head_defers_for_ambiguous_params(body: bytes) -> None:
+    from mzmlpy.lookup import _head_ms_level
+
+    assert _head_ms_level(b'<spectrum id="s">' + body) is None
+
+
+@pytest.mark.parametrize("heads", [None, [None], [None, None]], ids=["unavailable", "short", "uncut"])
+def test_ms_level_filter_keeps_matches_with_incomplete_heads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, heads: list[None] | None
+) -> None:
+    spectra = [spectrum_xml(0, None), spectrum_xml(1, None, ms_level=2)]
+    path = write_indexed(tmp_path / "levels.mzML", spectra)
+    with Mzml(path) as reader:
+        monkeypatch.setattr(reader._file_object, "iter_spectrum_heads", lambda: None if heads is None else iter(heads))
+        # A short iterator must fall back to the full scan to find the second spectrum.
+        assert [s.id for s in reader.spectra.filter(ms_level=2)] == ["scan=1"]
+
+
+def test_stream_ms_level_filter(tmp_path: Path) -> None:
+    import gzip
+
+    source = write_indexed(tmp_path / "levels.mzML", [spectrum_xml(i, None, ms_level=1 + i % 2) for i in range(4)])
+    gz = tmp_path / "levels.mzML.gz"
+    gz.write_bytes(gzip.compress(source.read_bytes()))
+    with Mzml(gz, gzip_mode="stream") as reader:
+        assert [s.id for s in reader.spectra.filter(ms_level=2)] == ["scan=1", "scan=3"]
