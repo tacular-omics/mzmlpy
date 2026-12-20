@@ -8,8 +8,15 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
+- `ty` now type-checks every module under `src`; `decoder.py`, `file_classes/indexedGzip.py` and
+  `util.py` are no longer excluded, and a local stub (`typings/rapidgzip.pyi`) describes the part of
+  rapidgzip that mzmlpy uses. Annotations only, no runtime change (#93, #96, thanks @Moaz-Khur).
+
+### Performance
+
 - Indexed readers use spectrum heads to skip definite non-matches in `spectra.filter(ms_level=...)`.
-  Ambiguous levels and relevant parameter group references still trigger a full parse.
+  Ambiguous levels and relevant parameter group references still trigger a full parse
+  (#94, #95, thanks @hunkyukang).
 
 ### Fixed
 
@@ -31,7 +38,7 @@ All notable changes to this project are documented here. The format is based on
   measured-element value stays readable from the array's `cv_params`. An array whose only type-like term is
   `MS:1002716` has no array type and gives `None`, as an array with no type term does; before this release
   it reported `MS:1002716`, so code that matched that value now gets `None`.
-  `BinaryDataArrayAccession.MEASURED_ELEMENT` is kept (#86).
+  `BinaryDataArrayAccession.MEASURED_ELEMENT` is kept (#86, #88, thanks @ritanjay; #92).
 - `Spectrum.ion_mobility_array` warned on every spectrum carrying two or more ion mobility arrays, even
   when only one of them holds one value per point, where the length makes the choice and nothing is
   ambiguous. It now warns only for the case it was written for, and that 0.11.0 documented it as having:
